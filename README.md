@@ -23,6 +23,9 @@ ships its own Markdown document viewer that hands fences to the same layer.
   disclosure.
 - Follows light/dark mode, re-renders on a theme switch, keeps diagrams at their
   natural width, and scrolls a wide one inside its frame.
+- Uses a richer palette than the stock themes (blue, teal, amber, violet) for
+  nodes, clusters, edges, sequence actors and pie/git charts; a diagram's own
+  `classDef`/`style` still wins per node.
 - Keeps the original fence one click away in a **Source** disclosure.
 
 ## Requirements

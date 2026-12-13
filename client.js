@@ -167,6 +167,132 @@ window.__ModuleLoader__.load({
     }
     /** Leading YAML frontmatter block; only on the first line, closed by `---` or `...`. */
     const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/u
+
+    /**
+     * Rotate subgraph hues so a flowchart with several clusters reads as a
+     * coloured map instead of one flat panel. Only `.cluster` rectangles are
+     * touched, so a node's own `classDef`/`style` keeps working.
+     * @param dark - palette to rotate within.
+     * @returns stylesheet text for Mermaid's `themeCSS`.
+     */
+    function clusterThemeCSS(dark) {
+      const pairs = dark
+        ? [['#141e2c', '#2c436b'], ['#152a24', '#2f6b58'], ['#2b2114', '#7a5a2a'], ['#221a33', '#5b4a86']]
+        : [['#f2f7ff', '#b6cdf0'], ['#eefaf5', '#9fd6c4'], ['#fff7e8', '#e5c48a'], ['#f7f1ff', '#c8b6ea']]
+      return pairs
+        .map(([fill, stroke], index) => `.cluster:nth-of-type(4n+${index + 1}) rect { fill: ${fill} !important; stroke: ${stroke} !important; }`)
+        .join('\n')
+    }
+    /**
+     * Richer diagram colours than the stock themes, which stay muted pastels.
+     * `mainBkg`/`nodeBorder` are set explicitly because the default theme computes
+     * them before user variables apply. Per-diagram `classDef`/`style` still wins,
+     * so an author can recolour any node.
+     */
+    const PALETTES = {
+      light: {
+        background: '#ffffff',
+        primaryColor: '#dbe7ff',
+        secondaryColor: '#d9f3e9',
+        tertiaryColor: '#ffe9cd',
+        mainBkg: '#dbe7ff',
+        secondBkg: '#d9f3e9',
+        border1: '#4171d6',
+        border2: '#d9944a',
+        nodeBorder: '#4171d6',
+        textColor: '#16233d',
+        primaryTextColor: '#16233d',
+        secondaryTextColor: '#123a2e',
+        tertiaryTextColor: '#4a2a10',
+        nodeTextColor: '#16233d',
+        lineColor: '#5f7397',
+        arrowheadColor: '#5f7397',
+        clusterBkg: '#f2f7ff',
+        clusterBorder: '#b6cdf0',
+        edgeLabelBackground: '#ffffff',
+        titleColor: '#16233d',
+        actorBkg: '#e4edff',
+        actorBorder: '#4171d6',
+        actorTextColor: '#16233d',
+        actorLineColor: '#9fb2cf',
+        signalColor: '#5f7397',
+        signalTextColor: '#16233d',
+        labelBoxBkgColor: '#fff2d9',
+        labelBoxBorderColor: '#d9944a',
+        labelTextColor: '#4a2a10',
+        loopTextColor: '#16233d',
+        noteBkgColor: '#fff6e0',
+        noteBorderColor: '#d9a44a',
+        noteTextColor: '#4a2a10',
+        activationBkgColor: '#e4edff',
+        activationBorderColor: '#4171d6',
+        sequenceNumberColor: '#16233d',
+        pie1: '#5b8def',
+        pie2: '#3fc79a',
+        pie3: '#f5a623',
+        pie4: '#a78bfa',
+        pie5: '#f0647f',
+        pie6: '#38bdf8',
+        pie7: '#84cc16',
+        pie8: '#fb923c',
+        git0: '#5b8def',
+        git1: '#3fc79a',
+        git2: '#f5a623',
+        git3: '#a78bfa',
+        git4: '#f0647f',
+      },
+      dark: {
+        background: '#0f1621',
+        primaryColor: '#1e2f4d',
+        secondaryColor: '#123a30',
+        tertiaryColor: '#3a2a14',
+        mainBkg: '#1e2f4d',
+        secondBkg: '#123a30',
+        border1: '#6d9bff',
+        border2: '#e0a458',
+        nodeBorder: '#6d9bff',
+        textColor: '#e6ecf7',
+        primaryTextColor: '#e6ecf7',
+        secondaryTextColor: '#cdeee2',
+        tertiaryTextColor: '#ffe3bf',
+        nodeTextColor: '#e6ecf7',
+        lineColor: '#8fa6cf',
+        arrowheadColor: '#8fa6cf',
+        clusterBkg: '#141e2c',
+        clusterBorder: '#2c436b',
+        edgeLabelBackground: '#0f1621',
+        titleColor: '#e6ecf7',
+        actorBkg: '#1a2a45',
+        actorBorder: '#6d9bff',
+        actorTextColor: '#e6ecf7',
+        actorLineColor: '#3a4f72',
+        signalColor: '#8fa6cf',
+        signalTextColor: '#e6ecf7',
+        labelBoxBkgColor: '#33260f',
+        labelBoxBorderColor: '#e0a458',
+        labelTextColor: '#ffe3bf',
+        loopTextColor: '#e6ecf7',
+        noteBkgColor: '#33260f',
+        noteBorderColor: '#e0a458',
+        noteTextColor: '#ffe3bf',
+        activationBkgColor: '#1a2a45',
+        activationBorderColor: '#6d9bff',
+        sequenceNumberColor: '#e6ecf7',
+        pie1: '#7aa8ff',
+        pie2: '#5fe0b4',
+        pie3: '#ffc46b',
+        pie4: '#c4a6ff',
+        pie5: '#ff8fa3',
+        pie6: '#6fd9f5',
+        pie7: '#a8e05f',
+        pie8: '#ffb27a',
+        git0: '#7aa8ff',
+        git1: '#5fe0b4',
+        git2: '#ffc46b',
+        git3: '#c4a6ff',
+        git4: '#ff8fa3',
+      },
+    }
     /** Cached diagrams, so scrolling a remounted surface re-renders nothing. */
     const CACHE_LIMIT = 64
     const renderCache = new Map()
@@ -457,7 +583,11 @@ window.__ModuleLoader__.load({
               securityLevel: 'strict',
               theme: dark ? 'dark' : 'default',
               fontSize: COMPACT_FONT_SIZE,
-              themeVariables: { fontSize: `${COMPACT_FONT_SIZE}px` },
+              themeVariables: {
+                ...(dark ? PALETTES.dark : PALETTES.light),
+                fontSize: `${COMPACT_FONT_SIZE}px`,
+              },
+              themeCSS: clusterThemeCSS(dark),
               fontFamily: window.getComputedStyle(document.body).fontFamily || 'sans-serif',
               ...diagramConfigOf(mermaid),
             })
