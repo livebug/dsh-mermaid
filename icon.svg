@@ -1,0 +1,12 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M18 13.4V17.2M18 17.2H10.2V22.6M18 17.2H25.8V22.6" stroke="#4C68D8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+  <rect x="12" y="5.6" width="12" height="7.8" rx="2.6" fill="url(#dsh-mermaid-node)" />
+  <rect x="4.6" y="22.6" width="11.2" height="7.8" rx="2.6" fill="url(#dsh-mermaid-node)" fill-opacity="0.72" />
+  <rect x="20.2" y="22.6" width="11.2" height="7.8" rx="2.6" fill="url(#dsh-mermaid-node)" fill-opacity="0.72" />
+  <defs>
+    <linearGradient id="dsh-mermaid-node" x1="18" y1="5.6" x2="18" y2="30.4" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5FA8F5" />
+      <stop offset="1" stop-color="#3C55DB" />
+    </linearGradient>
+  </defs>
+</svg>

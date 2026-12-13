@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Mermaid diagrams",
+    "description": "Renders every ```mermaid fence in the Chat flow as a diagram with a bundled Mermaid runtime, so neither internet access nor an extra install is needed. The diagram replaces the code block once the reply settles; while the message streams, while the runtime chunk loads, and after a syntax error the fence stays a plain code block, with a Details disclosure holding the failure reason. Diagrams keep their natural width and scroll inside a bordered frame, and a Source disclosure still opens the original fence. Covers the Chat flow only: Mermaid fences in the right-sidebar Markdown preview and in exported Markdown remain code.",
+    "detail": "docs/DETAIL.md"
+  }
+}
