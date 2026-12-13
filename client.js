@@ -692,17 +692,23 @@ window.__ModuleLoader__.load({
       const pathImages = React.useMemo(() => ({
         resolve: value => markdownImageUrl(document.baseURI, absolutePath, value),
       }), [absolutePath])
-      const renderCode = React.useCallback(fence => React.createElement(MermaidFence, {
-        code: fence.code,
-        streaming: fence.streaming,
-        fallback: React.createElement(FenceCodeBlock, {
+      // The provider sees every fence, not one dispatch key: only `mermaid`
+      // reaches Mermaid, everything else keeps Mermaid's own code block.
+      const renderCode = React.useCallback(fence => {
+        const codeBlock = React.createElement(FenceCodeBlock, {
           lang: fence.lang,
           code: fence.code,
           streaming: fence.streaming,
           labels: codeLabels,
-        }),
-        t,
-      }), [codeLabels, t])
+        })
+        if (fence.lang !== 'mermaid') return codeBlock
+        return React.createElement(MermaidFence, {
+          code: fence.code,
+          streaming: fence.streaming,
+          fallback: codeBlock,
+          t,
+        })
+      }, [codeLabels, t])
       if (content.kind !== 'text') return null
       return React.createElement(MarkdownBoundary, { text },
         React.createElement('div', { style: DOCUMENT_STYLE, 'data-document-markdown': '' },
