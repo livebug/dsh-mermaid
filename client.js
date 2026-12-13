@@ -28,7 +28,7 @@ window.__ModuleLoader__.load({
         'fence.rendering': 'Rendering diagram…',
         'fence.details': 'Details',
         'fence.source': 'Source',
-        'viewer.label': 'Markdown',
+        'viewer.label': 'Markdown + Mermaid',
         'code.copy': 'Copy',
         'code.copied': 'Copied',
         'codeBlock.title': 'Code block',
@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
         'fence.rendering': '正在渲染图表…',
         'fence.details': '详情',
         'fence.source': '源码',
-        'viewer.label': 'Markdown',
+        'viewer.label': 'Markdown + Mermaid',
         'code.copy': '复制',
         'code.copied': '已复制',
         'codeBlock.title': '代码块',
@@ -54,7 +54,7 @@ window.__ModuleLoader__.load({
         'fence.rendering': '図を描画しています…',
         'fence.details': '詳細',
         'fence.source': 'ソース',
-        'viewer.label': 'Markdown',
+        'viewer.label': 'Markdown + Mermaid',
         'code.copy': 'コピー',
         'code.copied': 'コピーしました',
         'codeBlock.title': 'コードブロック',
@@ -604,14 +604,22 @@ window.__ModuleLoader__.load({
         // The sidebar preview is an optional neighbour: wait for its service so a
         // late activation order still gets the extension-band document viewer.
         ctx.inject(['documentPreviews'], (scoped) => {
-          scoped.effect(() => scoped.documentPreviews.register({
-            id: MARKDOWN_PREVIEW_ID,
-            extensions: ['md', 'markdown'],
-            priority: 'extension',
-            title: () => t('viewer.label'),
-            loading: 'text-pages',
-            wrap: false,
-          }), 'dsh-mermaid: markdown document viewer')
+          scoped.effect(() => {
+            try {
+              return scoped.documentPreviews.register({
+                id: MARKDOWN_PREVIEW_ID,
+                extensions: ['md', 'markdown'],
+                priority: 'extension',
+                title: () => t('viewer.label'),
+                loading: 'text-pages',
+                wrap: false,
+              })
+            } catch (error) {
+              // A duplicate viewer must not take the Chat layer down with it.
+              console.warn('dsh-mermaid: Markdown viewer not registered:', error)
+              return () => {}
+            }
+          }, 'dsh-mermaid: markdown document viewer')
           scoped.slots.inject('sidebar.right.tab.document', () => scoped.slots.register({
             name: 'sidebar.right.tab.document',
             key: MARKDOWN_PREVIEW_ID,
