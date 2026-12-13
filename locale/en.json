@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Mermaid diagrams",
-    "description": "Renders every ```mermaid fence in the Chat flow as a diagram with a bundled Mermaid runtime, so neither internet access nor an extra install is needed. The diagram replaces the code block once the reply settles; while the message streams, while the runtime chunk loads, and after a syntax error the fence stays a plain code block, with a Details disclosure holding the failure reason. Diagrams keep their natural width and scroll inside a bordered frame, and a Source disclosure still opens the original fence. Covers the Chat flow only: Mermaid fences in the right-sidebar Markdown preview and in exported Markdown remain code.",
+    "description": "Renders every ```mermaid fence as a diagram in the Chat flow and in the right-sidebar Markdown preview, with a bundled Mermaid runtime, so neither internet access nor an extra install is needed. Diagrams replace the code block once the content settles; while it streams, while the runtime chunk loads, and after a syntax error the fence stays a plain code block, with a Details disclosure holding the failure reason. Diagrams keep their natural width and scroll inside a bordered frame, and a Source disclosure still opens the original fence. The sidebar viewer replaces the builtin Markdown viewer for .md files and shows leading YAML frontmatter verbatim instead of as a field list; exported Markdown still contains code blocks.",
     "detail": "docs/DETAIL.md"
   }
 }

@@ -1,37 +1,71 @@
 /**
- * Mermaid fence layer for the Chat flow: a `mermaid` fence becomes a diagram
- * once its message settles, and stays a plain code block while the message
- * streams, before the vendored Mermaid bundle arrives, or when rendering fails.
- * The bundle itself is a sibling chunk loaded on the first diagram.
+ * Mermaid rendering for DSH Markdown surfaces.
+ *
+ * - Chat flow: one `hoc` layer for the `mermaid` fence, registered in
+ *   `conversation.chat.markdown.fence`.
+ * - Right-sidebar Markdown preview: an extension-band document renderer
+ *   (`md`, `markdown`) that wraps the shared `MarkdownText` primitive in a
+ *   `MarkdownDelegateProvider`, which is how a fence reaches this plugin there.
+ *
+ * The Mermaid runtime is a sibling chunk loaded on the first diagram.
  */
 window.__ModuleLoader__.load({
   id: '@livebug/dsh-mermaid',
   factory(require) {
     const React = require('react')
+    const {
+      FenceCodeBlock,
+      MarkdownDelegateProvider,
+      MarkdownText,
+    } = require('@deepseek-ai/dsh-client-ui-primitives')
 
     /** Client locale namespace owned by this plugin. */
     const NS = 'dsh-mermaid'
-    /** Copy owned by this layer, with English as the pre-locale fallback. */
+    /** Copy owned by this plugin, with English as the pre-locale fallback. */
     const DICTIONARIES = {
       en: {
         'fence.failed': 'Could not render this Mermaid diagram',
         'fence.rendering': 'Rendering diagram…',
         'fence.details': 'Details',
         'fence.source': 'Source',
+        'viewer.label': 'Markdown',
+        'code.copy': 'Copy',
+        'code.copied': 'Copied',
+        'codeBlock.title': 'Code block',
+        'codeBlock.wrap': 'Wrap lines',
+        'codeBlock.unwrap': 'Do not wrap lines',
+        'footnotes': 'Footnotes',
       },
       zh: {
         'fence.failed': '无法渲染该 Mermaid 图表',
         'fence.rendering': '正在渲染图表…',
         'fence.details': '详情',
         'fence.source': '源码',
+        'viewer.label': 'Markdown',
+        'code.copy': '复制',
+        'code.copied': '已复制',
+        'codeBlock.title': '代码块',
+        'codeBlock.wrap': '自动换行',
+        'codeBlock.unwrap': '取消自动换行',
+        'footnotes': '脚注',
       },
       ja: {
         'fence.failed': 'この Mermaid 図を描画できませんでした',
         'fence.rendering': '図を描画しています…',
         'fence.details': '詳細',
         'fence.source': 'ソース',
+        'viewer.label': 'Markdown',
+        'code.copy': 'コピー',
+        'code.copied': 'コピーしました',
+        'codeBlock.title': 'コードブロック',
+        'codeBlock.wrap': '折り返す',
+        'codeBlock.unwrap': '折り返さない',
+        'footnotes': '脚注',
       },
     }
+
+    /** Implementation id of this plugin's Markdown document renderer. */
+    const MARKDOWN_PREVIEW_ID = '@livebug/dsh-mermaid/markdown-preview'
 
     /** Frame around one rendered diagram; tokens keep it part of the host theme. */
     const FRAME_STYLE = {
@@ -69,6 +103,33 @@ window.__ModuleLoader__.load({
       fontSize: 'var(--dsh-code-font-size, 11px)',
       color: 'var(--dsw-alias-label-secondary, #8a8a8a)',
     }
+    /** Markdown document body: the owner supplies scrolling, this block owns padding. */
+    const DOCUMENT_STYLE = {
+      minWidth: 0,
+      padding: '10px 12px',
+      whiteSpace: 'normal',
+    }
+    /** Leading YAML frontmatter, shown verbatim above the body. */
+    const FRONTMATTER_STYLE = {
+      margin: '0 0 16px',
+      padding: '10px 12px',
+      border: '0.5px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.3))',
+      borderRadius: 'var(--dsw-radius-md, 8px)',
+      background: 'var(--dsw-alias-bg-layer-1, rgba(127, 127, 127, 0.06))',
+      fontFamily: 'var(--dsh-font-family-code, ui-monospace, monospace)',
+      fontSize: 'var(--dsh-code-font-size, 11px)',
+      color: 'var(--dsw-alias-label-primary, inherit)',
+      whiteSpace: 'pre-wrap',
+      overflowWrap: 'anywhere',
+    }
+    /** Last-resort plain text if the Markdown renderer itself throws. */
+    const BROKEN_STYLE = {
+      ...DOCUMENT_STYLE,
+      fontFamily: 'var(--dsh-font-family-code, ui-monospace, monospace)',
+      fontSize: 'var(--dsh-code-font-size, 11px)',
+      whiteSpace: 'pre-wrap',
+      overflowWrap: 'anywhere',
+    }
     /** Diagram configs that must keep their natural width inside the scroll frame. */
     const NATURAL_WIDTH = [
       'flowchart', 'swimlane', 'sequence', 'gantt', 'journey', 'timeline', 'class', 'state',
@@ -104,7 +165,9 @@ window.__ModuleLoader__.load({
       cynefin: { padding: 6 },
       railroad: { padding: 6 },
     }
-    /** Cached diagrams, so scrolling a remounted transcript re-renders nothing. */
+    /** Leading YAML frontmatter block; only on the first line, closed by `---` or `...`. */
+    const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/u
+    /** Cached diagrams, so scrolling a remounted surface re-renders nothing. */
     const CACHE_LIMIT = 64
     const renderCache = new Map()
 
@@ -250,11 +313,104 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * Render one fence as a diagram, deferring to the code block until it succeeds.
-     * @param props - the fence source, its streaming state, the code block, and the translate seat.
+     * Assemble the primitive Markdown label bundle for this plugin's copy.
+     * @param t - the injected translate seat.
+     * @returns labels for markdown code blocks and footnotes.
+     */
+    function markdownLabels(t) {
+      return {
+        code: {
+          copyLabel: copy(t, 'code.copy'),
+          copiedLabel: copy(t, 'code.copied'),
+          toolbarLabels: {
+            codeLabel: copy(t, 'codeBlock.title'),
+            wrapLabel: copy(t, 'codeBlock.wrap'),
+            unwrapLabel: copy(t, 'codeBlock.unwrap'),
+          },
+        },
+        footnotes: copy(t, 'footnotes'),
+      }
+    }
+
+    /**
+     * Split a leading YAML frontmatter block from Markdown text.
+     * @param text - Markdown source; an unterminated block is not frontmatter.
+     * @returns frontmatter source and the remaining body, or undefined.
+     */
+    function splitFrontmatter(text) {
+      const match = FRONTMATTER.exec(text)
+      if (match === null) return undefined
+      return { source: match[1] ?? '', body: text.slice(match[0].length) }
+    }
+
+    /**
+     * Whether a path is absolute in either spelling the Host accepts.
+     * @param path - path to classify.
+     * @returns true for POSIX, Windows drive, or UNC paths.
+     */
+    function isAbsolutePath(path) {
+      return path.startsWith('/') || /^[A-Za-z]:[/\\]/.test(path) || path.startsWith('\\\\')
+    }
+
+    /**
+     * Directory prefix of a path using either separator, with its trailing separator.
+     * @param path - file path.
+     * @returns the directory prefix, possibly empty.
+     */
+    function directoryOf(path) {
+      const trimmed = path.replace(/[/\\]+$/, '')
+      const cut = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\')) + 1
+      return trimmed.slice(0, cut)
+    }
+
+    /**
+     * Address an absolute file path through the authenticated file route.
+     * @param base - application base URI, including any deployment prefix.
+     * @param path - absolute native file path.
+     * @returns the file URL, or undefined for unsupported transports and paths.
+     */
+    function fileMediaUrl(base, path) {
+      if ((!/^https?:/u.test(base) && !base.startsWith('dsh-app://app/')) || !isAbsolutePath(path)
+        || /^[/\\]{2}/u.test(path) || /[\u0000-\u001f\u007f]/u.test(path)) return undefined
+      try {
+        return new URL(`api/file?path=${encodeURIComponent(path)}`, base).href
+      } catch {
+        return undefined
+      }
+    }
+
+    /**
+     * Resolve one authored Markdown image destination beside the previewed file.
+     * @param base - document base URI.
+     * @param documentPath - absolute source path reported by the Host, when known.
+     * @param destination - authored image URL; query and fragment are not filename parts.
+     * @returns a file URL, or undefined for unsupported or malformed destinations.
+     */
+    function markdownImageUrl(base, documentPath, destination) {
+      const suffix = destination.search(/[?#]/u)
+      let path
+      try {
+        path = decodeURIComponent(suffix === -1 ? destination : destination.slice(0, suffix))
+      } catch {
+        return undefined
+      }
+      if (path.length === 0) return undefined
+      const windowsDrive = /^[a-z]:[/\\]/iu.test(path)
+      if (!windowsDrive && /^[a-z][a-z\d+.-]*:/iu.test(path)) return undefined
+      if (!isAbsolutePath(path)) {
+        if (documentPath === undefined) return undefined
+        path = directoryOf(documentPath) + path
+      }
+      return fileMediaUrl(base, path)
+    }
+
+    /**
+     * Render one fence as a diagram, deferring to the caller's code block until
+     * it succeeds.
+     * @param props - fence source, streaming state, the layer's code block, and the translate seat.
      * @returns the diagram with its source, the code block, or the code block with a failure note.
      */
-    function MermaidFence({ code, streaming, children, t }) {
+    function MermaidFence({ code, streaming, fallback, t }) {
       const [dark, setDark] = React.useState(() => isDark())
       const [result, setResult] = React.useState(() => {
         const source = streaming ? '' : code.replace(/\s+$/u, '')
@@ -335,12 +491,12 @@ window.__ModuleLoader__.load({
             })),
           React.createElement('details', { style: DISCLOSURE_STYLE },
             React.createElement('summary', { style: SUMMARY_STYLE }, copy(t, 'fence.source')),
-            children))
+            fallback))
       }
       if (result.status === 'failed') {
         const raw = result.message.length > 1200 ? `${result.message.slice(0, 1200)}…` : result.message
         return React.createElement('div', null,
-          children,
+          fallback,
           React.createElement('p', { style: NOTE_STYLE }, copy(t, 'fence.failed')),
           React.createElement('details', { style: DISCLOSURE_STYLE },
             React.createElement('summary', { style: SUMMARY_STYLE }, copy(t, 'fence.details')),
@@ -348,23 +504,120 @@ window.__ModuleLoader__.load({
       }
       if (result.status === 'pending') {
         return React.createElement('div', null,
-          children,
+          fallback,
           React.createElement('p', { style: NOTE_STYLE }, copy(t, 'fence.rendering')))
       }
-      return children
+      return fallback
+    }
+
+    /**
+     * Chat-flow layer: the host supplies its own code block as the fallback.
+     * @param props - `hoc` fence props and the translate seat.
+     * @returns the fence layer.
+     */
+    function ChatFenceLayer({ code, streaming, children, t }) {
+      return React.createElement(MermaidFence, { code, streaming, fallback: children, t })
+    }
+
+    /** Keep a broken Markdown render from blanking the preview. */
+    class MarkdownBoundary extends React.Component {
+      /** @param props - the raw text and the children to protect. */
+      constructor(props) {
+        super(props)
+        this.state = { failed: false }
+      }
+
+      /**
+       * Show the plain-text fallback after a render failure.
+       * @returns the next state.
+       */
+      static getDerivedStateFromError() {
+        return { failed: true }
+      }
+
+      /**
+       * @returns the protected children, or the raw text when they failed.
+       */
+      render() {
+        if (this.state.failed) {
+          return React.createElement('pre', { style: BROKEN_STYLE }, this.props.text)
+        }
+        return this.props.children
+      }
+    }
+
+    /**
+     * Markdown document body with Mermaid fences; replaces the builtin Markdown
+     * viewer at the extension band so the Chat flow and the sidebar agree.
+     * @param props - standard document body inputs and the translate seat.
+     * @returns the rendered document.
+     */
+    function MarkdownPreview({ content, resourceAddress, useResource, t }) {
+      const resource = useResource(resourceAddress)
+      const absolutePath = resource?.value?.absolutePath
+      const text = content.kind === 'text' ? content.text : ''
+      const split = React.useMemo(() => splitFrontmatter(text), [text])
+      const labels = React.useMemo(() => markdownLabels(t), [t])
+      const codeLabels = labels.code
+      const pathImages = React.useMemo(() => ({
+        resolve: value => markdownImageUrl(document.baseURI, absolutePath, value),
+      }), [absolutePath])
+      const renderCode = React.useCallback(fence => React.createElement(MermaidFence, {
+        code: fence.code,
+        streaming: fence.streaming,
+        fallback: React.createElement(FenceCodeBlock, {
+          lang: fence.lang,
+          code: fence.code,
+          streaming: fence.streaming,
+          labels: codeLabels,
+        }),
+        t,
+      }), [codeLabels, t])
+      if (content.kind !== 'text') return null
+      return React.createElement(MarkdownBoundary, { text },
+        React.createElement('div', { style: DOCUMENT_STYLE, 'data-document-markdown': '' },
+          split === undefined ? null : React.createElement('pre', {
+            style: FRONTMATTER_STYLE,
+            'data-document-frontmatter': '',
+          }, split.source),
+          React.createElement(MarkdownDelegateProvider, { renderCode },
+            React.createElement(MarkdownText, {
+              text: split?.body ?? text,
+              streaming: !content.eof,
+              labels,
+              pathImages,
+            }))))
     }
 
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, DICTIONARIES), 'dsh-mermaid: dictionary')
+        const t = ctx.locale.bind(NS)
         ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
           name: 'conversation.chat.markdown.fence',
           key: 'mermaid',
           id: '@livebug/dsh-mermaid/fence/mermaid',
           locale: NS,
           order: 100,
-        }, MermaidFence))
+        }, ChatFenceLayer))
+        // The sidebar preview is an optional neighbour: wait for its service so a
+        // late activation order still gets the extension-band document viewer.
+        ctx.inject(['documentPreviews'], (scoped) => {
+          scoped.effect(() => scoped.documentPreviews.register({
+            id: MARKDOWN_PREVIEW_ID,
+            extensions: ['md', 'markdown'],
+            priority: 'extension',
+            title: () => t('viewer.label'),
+            loading: 'text-pages',
+            wrap: false,
+          }), 'dsh-mermaid: markdown document viewer')
+          scoped.slots.inject('sidebar.right.tab.document', () => scoped.slots.register({
+            name: 'sidebar.right.tab.document',
+            key: MARKDOWN_PREVIEW_ID,
+            locale: NS,
+          }, MarkdownPreview))
+        })
       },
     }
   },
